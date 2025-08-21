@@ -1,4 +1,6 @@
 import { openai } from "@ai-sdk/openai";
+const fs = require("fs");
+require("./recommendedArticlesCollection.json");
 import { ModelMessage, streamText, tool, stepCountIs } from "ai";
 import "dotenv/config";
 import { z } from "zod";
@@ -9,11 +11,46 @@ const terminal = readline.createInterface({
   output: process.stdout,
 });
 
-const messages = [];
+const messages: ModelMessage[] = [];
 
 export const sentimentAIAgent = async () => {
   while (true) {
     const userInput = await terminal.question("You: ");
+    const topics = [
+      "milestones",
+      "notes",
+      "meetings",
+      "goals",
+      "mentoring",
+      "first meeting",
+      "mentee preparation",
+      "goal setting",
+      "professionalism",
+      "mentoring",
+      "meeting agendas",
+      "mentee preparation",
+      "mentor guidance",
+      "meeting preparation",
+      "mentor responsibilities",
+      "mentee engagement",
+    ];
+
+    let file, data;
+    const path = `./recommendedArticlesCollection.json`;
+
+    try {
+      file = fs.readFileSync(path);
+    } catch (e) {
+      console.error(`Unable to locate or open JSON file`);
+      process.exit(1);
+    }
+
+    try {
+      data = JSON.parse(file);
+    } catch (e) {
+      console.error(`Malformed JSON in ${path}: ${e.message}`);
+      process.exit(1);
+    }
 
     messages.push({ role: "user", content: userInput });
 
@@ -21,42 +58,22 @@ export const sentimentAIAgent = async () => {
       model: openai("gpt-4o-mini"),
       messages,
       tools: {
-        weather: tool({
-          description: "Get the weather in a location (fahrenheit)",
-          inputSchema: z.object({
-            location: z
-              .string()
-              .describe("The location to get the weather for"),
-          }),
-          execute: async ({ location }) => {
-            const temperature = Math.round(Math.random() * (90 - 32) + 32);
-            return {
-              location,
-              temperature,
-            };
-          },
-        }),
         recommendations: tool({
-          description: "Get mentoring articles from HelpHub",
+          description:
+            "Get relevant mentoring articles based on topics. Use this after extracting topics from feedback.",
           inputSchema: z.object({
-            topic: z
-              .string()
-              .describe("The topic to get the relevant article for"),
+            topics: z
+              .array(z.string())
+              .describe("The topics to get the relevant article for"),
           }),
-          execute: async ({ topic }) => {
-            return {
-              topic,
-              articles: [
-                {
-                  title: "Mentoring Milestones for Mentors & Mentees",
-                  url: "https://helphub.mentorloop.com/hc/en-us/articles/4929722234127-Mentoring-Milestones-for-Mentors-Mentees",
-                },
-                {
-                  title: "How to Create Notes",
-                  url: "https://helphub.mentorloop.com/hc/en-us/articles/9450677431823-How-to-Create-Notes",
-                },
-              ],
-            };
+          execute: async ({ topics }) => {
+            const recommendedArticles = data.filter((article) =>
+              article.topics.some((topic) => topics.includes(topic))
+            );
+
+            console.log("recommendedArticles", recommendedArticles);
+
+            return { topics, recommendedArticles, data };
           },
         }),
         sentiment: tool({
@@ -69,7 +86,6 @@ export const sentimentAIAgent = async () => {
               .describe("The feedback to extract the sentiment topic from"),
           }),
           execute: async ({ score, feedback }) => {
-            const topics = ["milestones", "notes", "meetings", "goals"];
             const relevantTopics = [];
 
             for (const topic of topics) {
